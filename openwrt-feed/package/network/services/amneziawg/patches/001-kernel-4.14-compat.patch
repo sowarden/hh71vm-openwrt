@@ -1,0 +1,58 @@
+--- a/src/compat/compat.h
++++ b/src/compat/compat.h
+@@ -1353,7 +1353,7 @@ static inline void netif_set_tso_max_size(struct net_device *dev, unsigned int s
+ #define __nonstring
+ #endif
+ 
+-#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 4, 0)
++#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 4, 0) && (LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 210) || LINUX_VERSION_CODE >= KERNEL_VERSION(4, 15, 0))
+ static inline bool skb_queue_empty_lockless(const struct sk_buff_head *list)
+ {
+ 	return READ_ONCE(list->next) == (const struct sk_buff *) list;
+--- /dev/null
++++ b/src/compat/crypto/chacha20poly1305/include/crypto/chacha.h
+@@ -0,0 +1,44 @@
++#ifndef _WG_COMPAT_CRYPTO_CHACHA_H
++#define _WG_COMPAT_CRYPTO_CHACHA_H
++
++#include <zinc/chacha20.h>
++#include <linux/simd.h>
++#include <asm/unaligned.h>
++
++#define CHACHA_BLOCK_SIZE CHACHA20_BLOCK_SIZE
++#define CHACHA_KEY_SIZE   CHACHA20_KEY_SIZE
++#define CHACHA_IV_SIZE    CHACHA20_NONCE_SIZE
++
++static inline void chacha_init(u32 *state, const u32 *key, const u8 *iv)
++{
++	state[0]  = CHACHA20_CONSTANT_EXPA;
++	state[1]  = CHACHA20_CONSTANT_ND_3;
++	state[2]  = CHACHA20_CONSTANT_2_BY;
++	state[3]  = CHACHA20_CONSTANT_TE_K;
++	state[4]  = key[0];
++	state[5]  = key[1];
++	state[6]  = key[2];
++	state[7]  = key[3];
++	state[8]  = key[4];
++	state[9]  = key[5];
++	state[10] = key[6];
++	state[11] = key[7];
++	state[12] = get_unaligned_le32(iv + 0);
++	state[13] = get_unaligned_le32(iv + 4);
++	state[14] = get_unaligned_le32(iv + 8);
++	state[15] = get_unaligned_le32(iv + 12);
++}
++
++static inline void chacha20_crypt(u32 *state, u8 *dst, const u8 *src, unsigned int bytes)
++{
++	struct chacha20_ctx ctx;
++	simd_context_t simd_context;
++
++	memcpy(ctx.state, state, sizeof(ctx.state));
++	simd_get(&simd_context);
++	chacha20(&ctx, dst, src, bytes, &simd_context);
++	simd_put(&simd_context);
++	memcpy(state, ctx.state, sizeof(ctx.state));
++}
++
++#endif
